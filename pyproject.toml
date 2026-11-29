@@ -1,0 +1,13 @@
+[project]
+name = "mesh-expressive"
+version = "1.0.0"
+description = "МЭШ Expressive"
+requires-python = ">=3.11"
+dependencies = [
+    "flet>=0.25.0",
+    "httpx"
+]
+
+[tool.flet]
+org = "ru.mesh"
+product = "МЭШ Expressive"
