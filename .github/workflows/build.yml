@@ -38,10 +38,15 @@ jobs:
           cache: true
 
       - name: Install Flet
-        run: pip install --no-cache-dir "flet>=0.25.0"
+        run: |
+          pip install --no-cache-dir "flet>=0.25.0,<1.0.0"
+          # Ограничиваем версию Flet в requirements.txt (если он есть), чтобы сборщик не скачал Flet 1.x
+          if [ -f requirements.txt ]; then
+            sed -i 's/flet>=0.25.0/flet>=0.25.0,<1.0.0/g' requirements.txt
+          fi
 
       - name: Build APK
-        run: flet build apk --arch arm64-v8a --yes
+        run: flet build apk --yes
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
