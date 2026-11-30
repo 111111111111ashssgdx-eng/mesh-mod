@@ -34,8 +34,7 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: "3.27.4"
-          channel: "stable"
+          flutter-version: "3.29.2"
           cache: true
 
       - name: Accept Android Licenses
@@ -43,10 +42,7 @@ jobs:
 
       - name: Install Flet
         run: |
-          pip install --no-cache-dir "flet>=0.25.0,<1.0.0"
-          if [ -f requirements.txt ]; then
-            sed -i 's/flet>=0.25.0/flet>=0.25.0,<1.0.0/g' requirements.txt
-          fi
+          pip install --no-cache-dir --upgrade flet
 
       - name: Build APK
         run: flet build apk --yes --verbose
