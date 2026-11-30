@@ -34,19 +34,22 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
+          flutter-version: "3.27.4"
           channel: "stable"
           cache: true
+
+      - name: Accept Android Licenses
+        run: yes | flutter doctor --android-licenses || true
 
       - name: Install Flet
         run: |
           pip install --no-cache-dir "flet>=0.25.0,<1.0.0"
-          # Ограничиваем версию Flet в requirements.txt (если он есть), чтобы сборщик не скачал Flet 1.x
           if [ -f requirements.txt ]; then
             sed -i 's/flet>=0.25.0/flet>=0.25.0,<1.0.0/g' requirements.txt
           fi
 
       - name: Build APK
-        run: flet build apk --yes
+        run: flet build apk --yes --verbose
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
