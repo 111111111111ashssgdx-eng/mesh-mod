@@ -12,17 +12,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # 1. Освобождаем ~25-30 ГБ места до начала тяжелых загрузок
       - name: Free Disk Space
-        uses: jlumbroso/free-disk-space@main
-        with:
-          tool-cache: false
-          android: false # Оставляем предустановленный Android SDK
-          dotnet: true
-          haskell: true
-          large-packages: true
-          docker-images: true
-          swap-storage: true
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /opt/ghc
+          sudo rm -rf /usr/local/share/boost
+          sudo docker image prune --all --force || true
+          df -h
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -44,9 +40,8 @@ jobs:
       - name: Install Flet
         run: pip install --no-cache-dir "flet>=0.25.0"
 
-      # 2. Собираем APK только под современные смартфоны (экономит место и время)
       - name: Build APK
-        run: flet build apk --target-arch arm64-v8a --yes
+        run: flet build apk --arch arm64-v8a --yes
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
