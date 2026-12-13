@@ -5,8 +5,6 @@ import re
 import subprocess
 import threading
 import webbrowser
-import tkinter as tk
-from tkinter import filedialog
 import flet as ft
 import httpx
 
@@ -274,10 +272,16 @@ def build_cdz_prompt(subj: str, desc: str, extra: str = "") -> str:
 
 
 def pick_image_file() -> str:
+  """Выбор аватарки. tkinter недоступен на Android — там путь вводят вручную / FilePicker."""
   try:
+    import tkinter as tk
+    from tkinter import filedialog
     root = tk.Tk()
     root.withdraw()
-    root.attributes("-topmost", True)
+    try:
+      root.attributes("-topmost", True)
+    except Exception:
+      pass
     path = filedialog.askopenfilename(
         title="Выберите аватарку",
         filetypes=[("Изображения", "*.png;*.jpg;*.jpeg;*.webp;*.bmp")],
