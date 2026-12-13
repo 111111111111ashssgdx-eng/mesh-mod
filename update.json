@@ -1,0 +1,10 @@
+{
+  "id": "announce-2026-12-13-v13",
+  "version": "1.3.0",
+  "min_version": "1.3.0",
+  "force": false,
+  "emergency": false,
+  "title": "МЭШ Expressive 1.3",
+  "message": "Иконка, посещаемость, тест, перемены. Для блокировки старых версий: поставь force true и новый id.",
+  "url": "https://github.com/1111111111ashssgdx-eng/mesh-mod"
+}

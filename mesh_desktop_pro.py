@@ -12,7 +12,7 @@ import httpx
 
 APP_VERSION = "1.3.0"
 # Экстренные объявления (как в TT-модах). Правь update.json в GitHub — всплывёт у всех.
-UPDATE_JSON_URL = "https://raw.githubusercontent.com/1111111111ashssgdx-eng/mesh-mod-pro/main/update.json"
+UPDATE_JSON_URL = "https://raw.githubusercontent.com/1111111111ashssgdx-eng/mesh-mod/main/update.json"
 TOKEN_FILE = "mesh_token.txt"
 GEMINI_KEY_FILE = "gemini_key.txt"
 PROXY_FILE = "proxy.txt"
