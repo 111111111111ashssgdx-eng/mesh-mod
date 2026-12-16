@@ -1,0 +1,28 @@
+КАК ЗАЛИТЬ НА GITHUB (не плоско!)
+
+1. Распакуй ZIP целиком.
+2. Внутри папка mesh_mod/ — ЭТО корень репозитория.
+3. На GitHub должны быть видны ПАПКИ:
+     app/
+     assets/
+   и файлы:
+     main.py
+     pyproject.toml
+     requirements.txt
+     README.md
+
+НЕПРАВИЛЬНО (как у тебя было):
+  main.py, app.py, session.py, mesh_client.py все в одном списке
+
+ПРАВИЛЬНО:
+  mesh-mod/
+    main.py
+    pyproject.toml
+    app/app.py
+    app/data/local/session.py
+    app/data/remote/mesh_client.py
+    app/services/notifications.py
+    assets/icon.jpg
+
+Если веб-загрузка GitHub ломает папки — используй GitHub Desktop
+или: git init && git add . && git commit && git push
