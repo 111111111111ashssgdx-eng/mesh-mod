@@ -5,59 +5,23 @@ on:
   push:
     branches: [main, master]
 
-env:
-  PYTHONUTF8: "1"
-  FLET_CLI_NO_RICH_OUTPUT: "1"
-  UV_NO_PROGRESS: "1"
-
 jobs:
   build-apk:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Install Flet
-        run: |
-          python -m pip install -U pip
-          pip install "flet[all]" httpx
-
-      - name: Accept Android licenses
-        run: |
-          mkdir -p "$HOME/Android/sdk/licenses"
-          echo -e "24333f8a63b6825ea9c5514f83c2829b004d1fee\n" > "$HOME/Android/sdk/licenses/android-sdk-license"
-          echo -e "84831b9409646a918e30573bab4c9c91346d8abd\n" > "$HOME/Android/sdk/licenses/android-sdk-preview-license"
-          echo -e "d56f5187479451eabf01fb78a8dc52f3\n" > "$HOME/Android/sdk/licenses/android-sdk-license" || true
-          yes | sdkmanager --licenses || true
-        continue-on-error: true
-
       - name: Build APK
-        run: |
-          flet build apk --yes --verbose
-        env:
-          ANDROID_SDK_ROOT: ${{ env.ANDROID_SDK_ROOT }}
-          ANDROID_HOME: ${{ env.ANDROID_HOME }}
-
-      - name: Find APK
-        id: find
-        run: |
-          echo "Looking for APK..."
-          find . -name "*.apk" -type f 2>/dev/null | head -20
-          APK=$(find build -name "*.apk" -type f 2>/dev/null | head -1)
-          if [ -z "$APK" ]; then
-            APK=$(find . -name "*.apk" -type f 2>/dev/null | head -1)
-          fi
-          echo "apk=$APK" >> "$GITHUB_OUTPUT"
-          ls -la "$APK" || true
+        id: build
+        uses: flet-dev/flet-build-action@v1
+        with:
+          target: apk
+          runner-python-version: "3.12"
+          build-number: ${{ github.run_number }}
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: mesh-mod-apk
-          path: |
-            build/apk/**
-            **/*.apk
-          if-no-files-found: warn
+          path: ${{ steps.build.outputs.archive-path }}
+          if-no-files-found: error
