@@ -1,10 +1,7 @@
 from __future__ import annotations
-import hashlib
-import json
-import os
+import hashlib, json, os
 from dataclasses import asdict, dataclass, field
 from typing import Any
-
 from meshmod.config import APP_LOCK_FILE, SESSION_FILE, TOKEN_FILE
 
 
@@ -35,6 +32,9 @@ class SessionData:
     school_name: str = ""
     registered: bool = False
     extra: dict = field(default_factory=dict)
+
+    def is_valid(self) -> bool:
+        return bool(self.auth_token.strip())
 
 
 def load_session() -> SessionData:
@@ -79,15 +79,14 @@ def app_lock_exists() -> bool:
 
 
 def app_lock_set(pin: str) -> None:
-    h = hashlib.sha256(pin.encode("utf-8")).hexdigest()
-    save_json_file(APP_LOCK_FILE, {"hash": h})
+    save_json_file(APP_LOCK_FILE, {"hash": hashlib.sha256(pin.encode()).hexdigest()})
 
 
 def app_lock_check(pin: str) -> bool:
     d = load_json_file(APP_LOCK_FILE, {})
     if not isinstance(d, dict) or not d.get("hash"):
         return True
-    return hashlib.sha256(pin.encode("utf-8")).hexdigest() == d["hash"]
+    return hashlib.sha256(pin.encode()).hexdigest() == d["hash"]
 
 
 def app_lock_clear() -> None:
