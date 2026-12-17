@@ -182,7 +182,7 @@ def main(page: ft.Page):
     )
 
     header = ft.Container(
-        padding=ft.padding.symmetric(horizontal=12, vertical=8),
+        padding=12,
         bgcolor=ft.Colors.SURFACE_CONTAINER,
         content=ft.Row(
             alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
