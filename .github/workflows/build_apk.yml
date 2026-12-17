@@ -19,9 +19,20 @@ jobs:
           runner-python-version: "3.12"
           build-number: ${{ github.run_number }}
 
+      - name: Find APK
+        id: find
+        run: |
+          APK="${{ steps.build.outputs.archive-path }}"
+          if [ -z "$APK" ] || [ ! -f "$APK" ]; then
+            APK=$(find . -name "*.apk" -type f | head -1)
+          fi
+          echo "apk=$APK" >> $GITHUB_OUTPUT
+          echo "Found: $APK"
+          ls -la "$APK" 2>/dev/null || true
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: mesh-mod-apk
-          path: ${{ steps.build.outputs.archive-path }}
+          path: ${{ steps.find.outputs.apk }}
           if-no-files-found: error
