@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv/
+build/
+dist/
+.flet/
+*.apk
+.DS_Store
+mesh_cache/
+mesh_session.json
+mesh_token.txt
+ai_config.json
