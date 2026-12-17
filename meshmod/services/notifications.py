@@ -1,11 +1,7 @@
 from __future__ import annotations
-import json
-import os
-import time
-import uuid
+import json, os, threading, time, uuid
 from dataclasses import asdict, dataclass
 from typing import Any, Callable
-
 from meshmod.config import CACHE_DIR
 
 REMINDERS = os.path.join(CACHE_DIR, "reminders.json")
@@ -27,7 +23,8 @@ def _load_list() -> list[Reminder]:
     if not os.path.exists(REMINDERS):
         return []
     try:
-        raw = json.load(open(REMINDERS, encoding="utf-8"))
+        with open(REMINDERS, encoding="utf-8") as f:
+            raw = json.load(f)
         out = []
         for i in raw if isinstance(raw, list) else []:
             if isinstance(i, dict):
@@ -46,15 +43,17 @@ def _load_list() -> list[Reminder]:
 
 def _save_list(items: list[Reminder]) -> None:
     os.makedirs(CACHE_DIR, exist_ok=True)
-    json.dump([asdict(x) for x in items], open(REMINDERS, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    try:
+        with open(REMINDERS, "w", encoding="utf-8") as f:
+            json.dump([asdict(x) for x in items], f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
 
 
 def add_reminder(title: str, body: str, fire_at: float, kind: str = "custom") -> Reminder:
     items = _load_list()
     r = Reminder(str(uuid.uuid4()), title, body, fire_at, kind)
-    items.append(r)
-    _save_list(items)
-    return r
+    items.append(r); _save_list(items); return r
 
 
 def due_reminders() -> list[Reminder]:
@@ -74,15 +73,19 @@ def notif_pref_get() -> dict:
     if not os.path.exists(PREF):
         return {"asked": False, "enabled": True}
     try:
-        return json.load(open(PREF, encoding="utf-8"))
+        with open(PREF, encoding="utf-8") as f:
+            return json.load(f)
     except Exception:
         return {"asked": False, "enabled": True}
 
 
 def notif_pref_set(**kw) -> None:
-    p = notif_pref_get()
-    p.update(kw)
-    json.dump(p, open(PREF, "w", encoding="utf-8"), ensure_ascii=False)
+    p = notif_pref_get(); p.update(kw)
+    try:
+        with open(PREF, "w", encoding="utf-8") as f:
+            json.dump(p, f, ensure_ascii=False)
+    except Exception:
+        pass
 
 
 def seed_demo_reminders_if_empty() -> None:
@@ -91,42 +94,30 @@ def seed_demo_reminders_if_empty() -> None:
     add_reminder("Mesh Mod", "Проверка уведомлений", time.time() + 60)
 
 
-
 def schedule_homework(subject: str, text: str, due_ts: float | None = None) -> Reminder:
-    """Напоминание о ДЗ. due_ts — unix time сдачи; иначе через 24ч."""
-    import time as _t
     if due_ts is None:
-        due_ts = _t.time() + 86400
+        due_ts = time.time() + 86400
     fire = due_ts - 86400
-    if fire < _t.time():
+    if fire < time.time():
         fire = due_ts - 2 * 3600
-    if fire < _t.time():
-        fire = _t.time() + 45
-    return add_reminder(
-        title=f"ДЗ: {subject}",
-        body=(text or "Сдать работу")[:160],
-        fire_at=fire,
-        kind="hw",
-    )
+    if fire < time.time():
+        fire = time.time() + 45
+    return add_reminder(f"ДЗ: {subject}", (text or "Сдать работу")[:160], fire, "hw")
 
 
 def schedule_control(subject: str, when_ts: float, days_before: int = 7) -> Reminder:
-    import time as _t
     fire = when_ts - days_before * 86400
-    if fire < _t.time():
-        fire = _t.time() + 30
-    return add_reminder(
-        title=f"Контрольная: {subject}",
-        body=f"Через {days_before} дн.",
-        fire_at=fire,
-        kind="control",
-    )
+    if fire < time.time():
+        fire = time.time() + 30
+    return add_reminder(f"Контрольная: {subject}", f"Через {days_before} дн.", fire, "control")
 
 
 class NotificationHub:
     def __init__(self, page: Any, on_snack: Callable | None = None):
         self.page = page
         self.on_snack = on_snack or (lambda m, e=False: None)
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
 
     def request_permission_dialog(self) -> None:
         import flet as ft
@@ -135,31 +126,24 @@ class NotificationHub:
 
         def accept(_=None):
             notif_pref_set(asked=True, enabled=True)
-            dlg.open = False
-            self.page.update()
+            dlg.open = False; self.page.update()
             seed_demo_reminders_if_empty()
             self.on_snack("Уведомления включены")
 
         def decline(_=None):
             notif_pref_set(asked=True, enabled=False)
-            dlg.open = False
-            self.page.update()
+            dlg.open = False; self.page.update()
 
         dlg = ft.AlertDialog(
             modal=True,
             title=ft.Text("Уведомления"),
-            content=ft.Text(
-                "Разрешить напоминания о ДЗ?\n"
-                "На Android 13+ подтверди системный запрос."
-            ),
+            content=ft.Text("Разрешить напоминания о ДЗ?"),
             actions=[
                 ft.TextButton("Позже", on_click=decline),
                 ft.FilledButton("Разрешить", on_click=accept),
             ],
         )
-        self.page.overlay.append(dlg)
-        dlg.open = True
-        self.page.update()
+        self.page.overlay.append(dlg); dlg.open = True; self.page.update()
 
     def show_banner(self, title: str, body: str) -> None:
         import flet as ft
@@ -168,12 +152,9 @@ class NotificationHub:
                 ft.Text(title, weight=ft.FontWeight.BOLD),
                 ft.Text(body, size=12),
             ], tight=True, spacing=2),
-            bgcolor=ft.Colors.PRIMARY,
-            duration=7000,
+            bgcolor=ft.Colors.PRIMARY, duration=7000,
         )
-        self.page.overlay.append(sb)
-        sb.open = True
-        self.page.update()
+        self.page.overlay.append(sb); sb.open = True; self.page.update()
 
     def poll_once(self) -> None:
         if not notif_pref_get().get("enabled", True):
@@ -183,12 +164,22 @@ class NotificationHub:
             mark_done(r.id)
 
     def start_polling(self, interval_sec: int = 30) -> None:
-        import threading
+        if self._thread and self._thread.is_alive():
+            return
+        self._stop.clear()
+
         def loop():
-            while True:
-                time.sleep(interval_sec)
+            while not self._stop.is_set():
+                if self._stop.wait(interval_sec):
+                    break
                 try:
                     self.poll_once()
                 except Exception:
                     break
-        threading.Thread(target=loop, daemon=True).start()
+
+        self._thread = threading.Thread(target=loop, daemon=True)
+        self._thread.start()
+
+    def stop_polling(self) -> None:
+        self._stop.set()
+        self._thread = None
