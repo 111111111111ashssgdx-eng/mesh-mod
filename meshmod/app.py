@@ -1,6 +1,8 @@
-"""Mesh Mod v2.2 — минималистичный"""
+"""Mesh Mod v2.2 — Android-оптимизированная версия (fix flet 0.25+ API)."""
 from __future__ import annotations
-import webbrowser
+
+import inspect
+import threading
 from datetime import date, timedelta
 import flet as ft
 
@@ -17,6 +19,15 @@ from meshmod.services.notifications import (
     NotificationHub, add_reminder, notif_pref_get, seed_demo_reminders_if_empty,
 )
 import time as _time
+
+SURF = ft.Colors.with_opacity(0.08, ft.Colors.ON_SURFACE)
+OUTLINE = ft.Colors.OUTLINE
+
+
+def _bg_thread(fn, *args, **kwargs):
+    t = threading.Thread(target=fn, args=args, kwargs=kwargs, daemon=True)
+    t.start()
+    return t
 
 
 def main(page: ft.Page):
@@ -42,27 +53,50 @@ def main(page: ft.Page):
     page.overlay.append(snack)
     notif_hub = NotificationHub(page)
 
+    def safe_update():
+        try:
+            page.update()
+        except Exception:
+            pass
+
     def show_snack(msg: str, error: bool = False):
         try:
             snack.content = ft.Text(str(msg))
-            snack.bgcolor = ft.Colors.ERROR if error else ft.Colors.SURFACE_CONTAINER_HIGH
+            snack.bgcolor = ft.Colors.ERROR if error else ft.Colors.with_opacity(0.9, ft.Colors.SURFACE)
             snack.open = True
-            page.update()
+            safe_update()
         except Exception:
             pass
 
     notif_hub.on_snack = show_snack
 
-    # ===== AUTH =====
-    token_field = ft.TextField(label="Auth-Token (school.mos.ru)", multiline=True, min_lines=2, max_lines=4, expand=True)
+    def launch(url: str):
+        """Открыть внешний URL. Учитывает async-природу page.launch_url в Flet 0.25+."""
+        try:
+            res = page.launch_url(url)
+            if inspect.iscoroutine(res):
+                page.run_task(lambda: res)
+        except Exception as ex:
+            show_snack(f"Не удалось открыть: {ex}", True)
 
-    def do_login(_=None):
+    def copy_text(text: str):
+        """Скопировать в буфер. Учитывает async-природу page.set_clipboard в Flet 0.25+."""
+        try:
+            res = page.set_clipboard(text)
+            if inspect.iscoroutine(res):
+                page.run_task(lambda: res)
+            return True
+        except Exception:
+            return False
+
+    # ===== AUTH =====
+    token_field = ft.TextField(
+        label="Auth-Token (school.mos.ru)", multiline=True,
+        min_lines=2, max_lines=4, expand=True, dense=True,
+    )
+
+    def _login_worker(tok: str):
         nonlocal mesh, session
-        tok = (token_field.value or "").strip()
-        if tok.lower().startswith("bearer "):
-            tok = tok[7:].strip()
-        if not tok:
-            show_snack("Вставь токен", True); return
         try:
             client = MeshClient(tok)
             ids = client.resolve_ids()
@@ -80,21 +114,30 @@ def main(page: ft.Page):
             mesh = client
             state["session"] = session
             enter_app()
+            show_snack("✓ Вход выполнен")
         except Exception as ex:
             show_snack(f"✗ {ex}", True)
+
+    def do_login(_=None):
+        tok = (token_field.value or "").strip()
+        if tok.lower().startswith("bearer "):
+            tok = tok[7:].strip()
+        if not tok:
+            show_snack("Вставь токен", True); return
+        show_snack("… Вход")
+        _bg_thread(_login_worker, tok)
 
     auth_view = ft.Column(
         expand=True, horizontal_alignment=ft.CrossAxisAlignment.CENTER,
         alignment=ft.MainAxisAlignment.CENTER, spacing=12,
         controls=[
             ft.Text(APP_NAME, size=22, weight=ft.FontWeight.BOLD),
-            ft.Text(f"v{APP_VERSION}", size=11, color=ft.Colors.OUTLINE),
+            ft.Text(f"v{APP_VERSION}", size=11, color=OUTLINE),
             ft.Container(
-                width=380, padding=14, border_radius=14,
-                bgcolor=ft.Colors.SURFACE_CONTAINER_HIGH,
+                width=340, padding=14, border_radius=14, bgcolor=SURF,
                 content=ft.Column(spacing=8, controls=[
                     ft.Text("1. Открой school.mos.ru", size=12),
-                    ft.FilledButton("🌐 Открыть", on_click=lambda e: webbrowser.open(MESH_LOGIN_URL)),
+                    ft.FilledButton("🌐 Открыть", on_click=lambda e: launch(MESH_LOGIN_URL)),
                     ft.Text("2. Вставь Auth-Token", size=12),
                     token_field,
                     ft.FilledButton("→ Войти", on_click=do_login),
@@ -104,7 +147,7 @@ def main(page: ft.Page):
     )
 
     # ===== PIN =====
-    pin_field = ft.TextField(label="PIN", password=True, can_reveal_password=True, width=240)
+    pin_field = ft.TextField(label="PIN", password=True, can_reveal_password=True, width=240, dense=True)
 
     def try_unlock_pin(_=None):
         if app_lock_exists() and not app_lock_check(pin_field.value or ""):
@@ -121,9 +164,9 @@ def main(page: ft.Page):
         ],
     )
 
-    # ===== HEADER + MENU =====
+    # ===== HEADER =====
     profile_title = ft.Text(APP_NAME, size=14, weight=ft.FontWeight.BOLD)
-    profile_sub = ft.Text("", size=10, color=ft.Colors.OUTLINE)
+    profile_sub = ft.Text("", size=10, color=OUTLINE)
 
     def logout(_=None):
         nonlocal mesh, session
@@ -137,37 +180,31 @@ def main(page: ft.Page):
         notif_hub.stop_polling()
         header.visible = False
         body.content = auth_view
-        page.update()
+        safe_update()
         show_snack("🚪 Выход")
 
     def open_settings(_=None):
         body.content = settings_view
-        page.update()
-
-    def go_tab(idx: int):
-        def _handler(_):
-            show_tab(idx)
-        return _handler
+        safe_update()
 
     menu = ft.PopupMenuButton(
-        icon=ft.Icons.MENU,
+        icon=ft.Icons.MORE_VERT,
         items=[
-            ft.PopupMenuItem(content=ft.Text("📅 Уроки"), on_click=go_tab(0)),
-            ft.PopupMenuItem(content=ft.Text("📝 ДЗ"), on_click=go_tab(1)),
-            ft.PopupMenuItem(content=ft.Text("🎯 ЦДЗ"), on_click=go_tab(2)),
-            ft.PopupMenuItem(content=ft.Text("⭐ Оценки"), on_click=go_tab(3)),
-            ft.PopupMenuItem(content=ft.Text("📋 Входы"), on_click=go_tab(4)),
             ft.PopupMenuItem(content=ft.Text("⚙ Настройки"), on_click=open_settings),
             ft.PopupMenuItem(content=ft.Text("🚪 Выйти"), on_click=logout),
         ],
     )
 
+    # ВАЖНО: числовой padding вместо ft.padding.symmetric (fix AttributeError)
     header = ft.Container(
-        padding=ft.padding.symmetric(horizontal=10, vertical=6),
-        bgcolor=ft.Colors.SURFACE_CONTAINER,
+        padding=10,
+        bgcolor=SURF,
         content=ft.Row(
             alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
-            controls=[ft.Column(spacing=0, controls=[profile_title, profile_sub]), menu],
+            controls=[
+                ft.Column(spacing=0, controls=[profile_title, profile_sub]),
+                menu,
+            ],
         ),
     )
 
@@ -189,7 +226,7 @@ def main(page: ft.Page):
         lessons_list.controls.clear()
         items = state["week"].get(d.isoformat()) or cache_load(f"sched_{d.isoformat()}") or []
         if not items:
-            lessons_list.controls.append(ft.Text("— Нет уроков —", color=ft.Colors.OUTLINE))
+            lessons_list.controls.append(ft.Text("— Нет уроков —", color=OUTLINE))
         else:
             for it in items:
                 if not isinstance(it, dict):
@@ -199,43 +236,41 @@ def main(page: ft.Page):
                 end = it.get("end_time") or it.get("end") or ""
                 room = it.get("room_number") or it.get("room") or ""
                 lessons_list.controls.append(ft.Container(
-                    padding=10, border_radius=10, bgcolor=ft.Colors.SURFACE_CONTAINER_HIGH,
+                    padding=10, border_radius=10, bgcolor=SURF,
                     content=ft.Column(spacing=2, controls=[
                         ft.Text(str(subj), weight=ft.FontWeight.W_600, size=13),
-                        ft.Text(f"{begin}–{end}  ·  {room}", size=11, color=ft.Colors.OUTLINE),
+                        ft.Text(f"{begin}–{end}  ·  {room}", size=11, color=OUTLINE),
                     ]),
                 ))
-        page.update()
+        safe_update()
+
+    def _refresh_sched_worker(sid: str, d: date):
+        try:
+            data = mesh.get_schedule(sid, d)
+            state["week"][d.isoformat()] = data
+            cache_save(f"sched_{d.isoformat()}", data)
+            render_day()
+            show_snack("↻ Обновлено")
+        except Exception as ex:
+            show_snack(f"✗ {ex}", True)
+            render_day()
 
     def refresh_schedule(_=None):
         if not mesh:
             show_snack("Нет сессии", True); return
         sid = state["session"].student_id or state["session"].profile_id
         if not sid:
-            try:
-                ids = mesh.resolve_ids()
-                state["session"].student_id = ids.get("student_id") or ""
-                state["session"].display_name = ids.get("name") or state["session"].display_name
-                save_session(state["session"])
-                sid = state["session"].student_id
-            except Exception as ex:
-                show_snack(f"✗ {ex}", True); return
-        d = state["selected_day"]
-        try:
-            data = mesh.get_schedule(sid, d)
-            state["week"][d.isoformat()] = data
-            cache_save(f"sched_{d.isoformat()}", data)
-            render_day(); show_snack("↻ Обновлено")
-        except Exception as ex:
-            show_snack(f"✗ {ex}", True); render_day()
+            show_snack("Нет ID", True); return
+        show_snack("… Загрузка")
+        _bg_thread(_refresh_sched_worker, sid, state["selected_day"])
 
     schedule_view = ft.Column(expand=True, spacing=6, controls=[
         ft.Row(spacing=2, controls=[
-            ft.IconButton(icon=ft.Icons.CHEVRON_LEFT, on_click=lambda e: shift_day(-1)),
+            ft.IconButton(icon=ft.Icons.CHEVRON_LEFT, tooltip="Назад", on_click=lambda e: shift_day(-1)),
             day_label,
-            ft.IconButton(icon=ft.Icons.CHEVRON_RIGHT, on_click=lambda e: shift_day(1)),
-            ft.IconButton(icon=ft.Icons.TODAY, on_click=go_today),
-            ft.IconButton(icon=ft.Icons.REFRESH, on_click=refresh_schedule),
+            ft.IconButton(icon=ft.Icons.CHEVRON_RIGHT, tooltip="Вперёд", on_click=lambda e: shift_day(1)),
+            ft.IconButton(icon=ft.Icons.TODAY, tooltip="Сегодня", on_click=go_today),
+            ft.IconButton(icon=ft.Icons.REFRESH, tooltip="Обновить", on_click=refresh_schedule),
         ]),
         lessons_list,
     ])
@@ -292,21 +327,34 @@ def main(page: ft.Page):
                 return _on
 
             hw_list.controls.append(ft.Container(
-                padding=10, border_radius=10, bgcolor=ft.Colors.SURFACE_CONTAINER_HIGH,
+                padding=10, border_radius=10, bgcolor=SURF,
                 content=ft.Row(vertical_alignment=ft.CrossAxisAlignment.START, controls=[
                     ft.Checkbox(value=done, on_change=make_toggle(hid)),
                     ft.Column(expand=True, spacing=2, controls=[
                         ft.Text(str(subj), weight=ft.FontWeight.W_600, size=13,
-                                color=ft.Colors.OUTLINE if done else None),
+                                color=OUTLINE if done else None),
                         ft.Text(str(desc)[:300], size=11,
-                                color=ft.Colors.OUTLINE if done else None),
-                        ft.Text(f"📅 {due}", size=10, color=ft.Colors.OUTLINE) if due else ft.Container(height=0),
+                                color=OUTLINE if done else None),
+                        ft.Text(f"📅 {due}", size=10, color=OUTLINE) if due else ft.Container(height=0),
                     ]),
                 ]),
             ))
         if shown == 0:
-            hw_list.controls.append(ft.Text(f"— {'Прошлых' if flt == 'past' else 'Актуальных'} нет —", color=ft.Colors.OUTLINE))
-        page.update()
+            hw_list.controls.append(ft.Text(
+                f"— {'Прошлых' if flt == 'past' else 'Актуальных'} нет —", color=OUTLINE))
+        safe_update()
+
+    def _refresh_hw_worker(sid: str):
+        try:
+            data = mesh.get_homeworks(
+                sid, date.today() - timedelta(days=30), date.today() + timedelta(days=30))
+            state["homeworks"] = data
+            cache_save("homeworks", data)
+            render_hw()
+            show_snack("↻ Обновлено")
+        except Exception as ex:
+            show_snack(f"✗ {ex}", True)
+            render_hw()
 
     def refresh_hw(_=None):
         if not mesh:
@@ -314,13 +362,8 @@ def main(page: ft.Page):
         sid = state["session"].student_id or state["session"].profile_id
         if not sid:
             show_snack("Нет ID", True); return
-        try:
-            data = mesh.get_homeworks(sid, date.today() - timedelta(days=30), date.today() + timedelta(days=30))
-            state["homeworks"] = data
-            cache_save("homeworks", data)
-            render_hw(); show_snack("↻ Обновлено")
-        except Exception as ex:
-            show_snack(f"✗ {ex}", True); render_hw()
+        show_snack("… Загрузка")
+        _bg_thread(_refresh_hw_worker, sid)
 
     def set_hw_filter(f: str):
         state["hw_filter"] = f
@@ -332,7 +375,7 @@ def main(page: ft.Page):
                 ft.TextButton("Сейчас", on_click=lambda e: set_hw_filter("now")),
                 ft.TextButton("Прошлые", on_click=lambda e: set_hw_filter("past")),
             ]),
-            ft.IconButton(icon=ft.Icons.REFRESH, on_click=refresh_hw),
+            ft.IconButton(icon=ft.Icons.REFRESH, tooltip="Обновить", on_click=refresh_hw),
         ]),
         hw_list,
     ])
@@ -341,52 +384,64 @@ def main(page: ft.Page):
     cdz_url = ft.TextField(label="🔗 Ссылка ЦДЗ", expand=True, dense=True)
     cdz_cookie = ft.TextField(label="Cookie (опц.)", multiline=True, min_lines=2, max_lines=3, dense=True)
     cdz_out = ft.Text("", size=11, selectable=True)
-    cdz_prompt = ft.TextField(label="Задание", multiline=True, min_lines=3, max_lines=6, expand=True, dense=True)
-    cdz_answer = ft.TextField(label="Ответ", multiline=True, min_lines=3, max_lines=10, expand=True, read_only=True, dense=True)
+    cdz_prompt = ft.TextField(label="Задание", multiline=True, min_lines=3, max_lines=6, dense=True)
+    cdz_answer = ft.TextField(label="Ответ", multiline=True, min_lines=3, max_lines=10,
+                              read_only=True, dense=True)
 
-    def cdz_bootstrap(_=None):
+    def _cdz_boot_worker(url: str, cookie_raw: str):
         cookies = {}
-        raw = (cdz_cookie.value or "").strip()
-        if raw:
-            for part in raw.split(";"):
+        if cookie_raw:
+            for part in cookie_raw.split(";"):
                 if "=" in part:
                     k, v = part.split("=", 1)
                     cookies[k.strip()] = v.strip()
         client = CdzClient(mesh_token=state["session"].auth_token, mesh_cookies=cookies)
         try:
             s = client.bootstrap()
-            meta = client.fetch_challenge_meta(cdz_url.value or "")
+            meta = client.fetch_challenge_meta(url)
             cdz_out.value = f"{'✓' if s.ok else '✗'} {s.message} · {meta.get('kind')}/{meta.get('challenge_id')}"
             show_snack("✓ Готово" if s.ok else s.message, not s.ok)
         except Exception as ex:
-            cdz_out.value = str(ex); show_snack(f"✗ {ex}", True)
+            cdz_out.value = str(ex)
+            show_snack(f"✗ {ex}", True)
         finally:
             client.close()
-        page.update()
+        safe_update()
+
+    def cdz_bootstrap(_=None):
+        show_snack("… Bootstrap")
+        _bg_thread(_cdz_boot_worker, (cdz_url.value or "").strip(), (cdz_cookie.value or "").strip())
 
     def cdz_open(_=None):
         url = (cdz_url.value or "").strip()
-        if url: webbrowser.open(url)
-        else: show_snack("Вставь ссылку", True)
+        if url:
+            launch(url)
+        else:
+            show_snack("Вставь ссылку", True)
+
+    def _cdz_ai_worker(text: str):
+        try:
+            ans = AiClient().complete(text, system_prompt="Дай краткий правильный ответ на русском.")
+            cdz_answer.value = ans
+            safe_update()
+            show_snack("✓ Готово")
+        except Exception as ex:
+            show_snack(f"✗ {ex}", True)
 
     def cdz_ask_ai(_=None):
         text = (cdz_prompt.value or "").strip()
         if not text:
             show_snack("Вставь условие", True); return
-        try:
-            ans = AiClient().complete(text, system_prompt="Дай краткий правильный ответ на русском.")
-            cdz_answer.value = ans
-            page.update(); show_snack("✓ Готово")
-        except Exception as ex:
-            show_snack(f"✗ {ex}", True)
+        show_snack("… Думаю")
+        _bg_thread(_cdz_ai_worker, text)
 
     def cdz_copy(_=None):
-        if cdz_answer.value:
-            try:
-                page.set_clipboard(cdz_answer.value)
-                show_snack("✓ Скопировано")
-            except Exception:
-                show_snack("✗ Не удалось", True)
+        if not cdz_answer.value:
+            return
+        if copy_text(cdz_answer.value):
+            show_snack("✓ Скопировано")
+        else:
+            show_snack("✗ Не удалось", True)
 
     cdz_view = ft.Column(expand=True, scroll=ft.ScrollMode.AUTO, spacing=8, controls=[
         cdz_url, cdz_cookie,
@@ -411,7 +466,7 @@ def main(page: ft.Page):
         grades_list.controls.clear()
         items = state.get("marks") or cache_load("marks") or []
         if not items:
-            grades_list.controls.append(ft.Text("— Нет оценок —", color=ft.Colors.OUTLINE))
+            grades_list.controls.append(ft.Text("— Нет оценок —", color=OUTLINE))
         else:
             for it in items[:200]:
                 if not isinstance(it, dict):
@@ -420,31 +475,39 @@ def main(page: ft.Page):
                 val = it.get("value") or it.get("mark") or ""
                 dt = it.get("date") or ""
                 grades_list.controls.append(ft.Container(
-                    padding=8, border_radius=8, bgcolor=ft.Colors.SURFACE_CONTAINER_HIGH,
+                    padding=8, border_radius=8, bgcolor=SURF,
                     content=ft.Row(alignment=ft.MainAxisAlignment.SPACE_BETWEEN, controls=[
                         ft.Text(str(subj), expand=True, size=12),
                         ft.Text(str(val), weight=ft.FontWeight.BOLD, size=14),
-                        ft.Text(str(dt), size=10, color=ft.Colors.OUTLINE),
+                        ft.Text(str(dt), size=10, color=OUTLINE),
                     ]),
                 ))
-        page.update()
+        safe_update()
+
+    def _refresh_grades_worker(sid: str):
+        try:
+            data = mesh.get_marks(sid)
+            state["marks"] = data
+            cache_save("marks", data)
+            render_grades()
+            show_snack("↻ Обновлено")
+        except Exception as ex:
+            show_snack(f"✗ {ex}", True)
+            render_grades()
 
     def refresh_grades(_=None):
         if not mesh:
             show_snack("Нет сессии", True); return
         sid = state["session"].student_id or state["session"].profile_id
-        try:
-            data = mesh.get_marks(sid)
-            state["marks"] = data
-            cache_save("marks", data)
-            render_grades(); show_snack("↻ Обновлено")
-        except Exception as ex:
-            show_snack(f"✗ {ex}", True); render_grades()
+        if not sid:
+            show_snack("Нет ID", True); return
+        show_snack("… Загрузка")
+        _bg_thread(_refresh_grades_worker, sid)
 
     grades_view = ft.Column(expand=True, spacing=6, controls=[
         ft.Row(alignment=ft.MainAxisAlignment.SPACE_BETWEEN, controls=[
             ft.Text("⭐ Оценки", size=14, weight=ft.FontWeight.BOLD),
-            ft.IconButton(icon=ft.Icons.REFRESH, on_click=refresh_grades),
+            ft.IconButton(icon=ft.Icons.REFRESH, tooltip="Обновить", on_click=refresh_grades),
         ]),
         grades_list,
     ])
@@ -456,30 +519,36 @@ def main(page: ft.Page):
         attend_list.controls.clear()
         items = state.get("visits") or cache_load("visits") or []
         if not items:
-            attend_list.controls.append(ft.Text("— Нет данных —", color=ft.Colors.OUTLINE))
+            attend_list.controls.append(ft.Text("— Нет данных —", color=OUTLINE))
         else:
             for it in items[:60]:
                 attend_list.controls.append(ft.Container(
-                    padding=8, border_radius=8, bgcolor=ft.Colors.SURFACE_CONTAINER_HIGH,
+                    padding=8, border_radius=8, bgcolor=SURF,
                     content=ft.Text(str(it)[:200], size=11),
                 ))
-        page.update()
+        safe_update()
 
-    def refresh_attendance(_=None):
-        if not mesh:
-            show_snack("Нет сессии", True); return
+    def _refresh_attend_worker():
         try:
             data = mesh.get_visits()
             state["visits"] = data
             cache_save("visits", data)
-            render_attendance(); show_snack("↻ Обновлено")
+            render_attendance()
+            show_snack("↻ Обновлено")
         except Exception as ex:
-            show_snack(f"✗ {ex}", True); render_attendance()
+            show_snack(f"✗ {ex}", True)
+            render_attendance()
+
+    def refresh_attendance(_=None):
+        if not mesh:
+            show_snack("Нет сессии", True); return
+        show_snack("… Загрузка")
+        _bg_thread(_refresh_attend_worker)
 
     attendance_view = ft.Column(expand=True, spacing=6, controls=[
         ft.Row(alignment=ft.MainAxisAlignment.SPACE_BETWEEN, controls=[
             ft.Text("📋 Входы", size=14, weight=ft.FontWeight.BOLD),
-            ft.IconButton(icon=ft.Icons.REFRESH, on_click=refresh_attendance),
+            ft.IconButton(icon=ft.Icons.REFRESH, tooltip="Обновить", on_click=refresh_attendance),
         ]),
         attend_list,
     ])
@@ -487,9 +556,11 @@ def main(page: ft.Page):
     # ===== SETTINGS =====
     ai_cfg = load_ai_config()
     ai_base = ft.TextField(label="AI Base URL", value=ai_cfg.base_url, dense=True)
-    ai_key = ft.TextField(label="API Key", value=ai_cfg.api_key, password=True, can_reveal_password=True, dense=True)
+    ai_key = ft.TextField(label="API Key", value=ai_cfg.api_key,
+                          password=True, can_reveal_password=True, dense=True)
     ai_model = ft.TextField(label="Model", value=ai_cfg.model, dense=True)
-    pin_set = ft.TextField(label="PIN (пусто = без)", password=True, can_reveal_password=True, dense=True)
+    pin_set = ft.TextField(label="PIN (пусто = без)", password=True,
+                           can_reveal_password=True, dense=True)
 
     def save_settings(_=None):
         save_ai_config(AiConfig(
@@ -499,12 +570,12 @@ def main(page: ft.Page):
         ))
         p = (pin_set.value or "").strip()
         if p:
-            app_lock_set(p); show_snack("✓ Сохранено")
-        else:
-            show_snack("✓ ИИ сохранён")
+            app_lock_set(p)
+        show_snack("✓ Сохранено")
 
     def clear_pin(_=None):
-        app_lock_clear(); show_snack("✓ PIN сброшен")
+        app_lock_clear()
+        show_snack("✓ PIN сброшен")
 
     def test_notif(_=None):
         seed_demo_reminders_if_empty()
@@ -540,7 +611,33 @@ def main(page: ft.Page):
         }
         body.content = mapping.get(idx, schedule_view)
         state["tab"] = idx
-        page.update()
+        try:
+            if page.navigation_bar:
+                page.navigation_bar.selected_index = idx
+        except Exception:
+            pass
+        safe_update()
+
+    def on_nav(e):
+        show_tab(e.control.selected_index)
+
+    page.navigation_bar = ft.NavigationBar(
+        visible=False,
+        selected_index=0,
+        on_change=on_nav,
+        destinations=[
+            ft.NavigationBarDestination(icon=ft.Icons.CALENDAR_TODAY_OUTLINED,
+                                        selected_icon=ft.Icons.CALENDAR_TODAY, label="Уроки"),
+            ft.NavigationBarDestination(icon=ft.Icons.ASSIGNMENT_OUTLINED,
+                                        selected_icon=ft.Icons.ASSIGNMENT, label="ДЗ"),
+            ft.NavigationBarDestination(icon=ft.Icons.QUIZ_OUTLINED,
+                                        selected_icon=ft.Icons.QUIZ, label="ЦДЗ"),
+            ft.NavigationBarDestination(icon=ft.Icons.GRADE_OUTLINED,
+                                        selected_icon=ft.Icons.GRADE, label="Оценки"),
+            ft.NavigationBarDestination(icon=ft.Icons.HOW_TO_REG_OUTLINED,
+                                        selected_icon=ft.Icons.HOW_TO_REG, label="Входы"),
+        ],
+    )
 
     def enter_app():
         nonlocal mesh
@@ -551,6 +648,10 @@ def main(page: ft.Page):
             mesh = MeshClient(s.auth_token, s.profile_id)
         header.visible = True
         try:
+            page.navigation_bar.visible = True
+        except Exception:
+            pass
+        try:
             notif_hub.request_permission_dialog()
             notif_hub.poll_once()
             notif_hub.start_polling(25)
@@ -559,14 +660,20 @@ def main(page: ft.Page):
         render_day(); render_hw(); render_grades(); render_attendance()
         show_tab(0)
 
-    root = ft.Column(expand=True, spacing=0, controls=[header, body])
+    root = ft.SafeArea(
+        content=ft.Column(expand=True, spacing=0, controls=[header, body]),
+        expand=True,
+    )
     header.visible = False
     page.add(root)
 
     if app_lock_exists():
-        body.content = pin_view; page.update(); return
+        body.content = pin_view
+        safe_update()
+        return
     if session.is_valid():
         state["session"] = session
         enter_app()
     else:
-        body.content = auth_view; page.update()
+        body.content = auth_view
+        safe_update()
