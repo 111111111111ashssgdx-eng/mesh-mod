@@ -109,8 +109,6 @@ jobs:
           channel: stable
           cache: true
 
-      # FIX: v3 installs deprecated "tools" package → exit code 1
-      # v4 no longer requests "tools"
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
         with:
@@ -142,10 +140,7 @@ jobs:
 
       - name: Build Android APK
         run: |
-          flet build apk \
-            --yes \
-            --verbose \
-            --build-number "$((30000 + GITHUB_RUN_NUMBER))"
+          flet build apk -v --build-number "$((30000 + GITHUB_RUN_NUMBER))"
 
       - name: Prepare APK artifact
         run: |
