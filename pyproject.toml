@@ -1,0 +1,22 @@
+[project]
+name = "mesh-aurum"
+version = "3.0.0"
+description = "MESH AURUM — Black Gold Edition"
+requires-python = ">=3.10"
+
+dependencies = [
+    "flet==0.28.3",
+]
+
+[tool.flet]
+org = "ru.mesh.aurum"
+product = "MESH AURUM"
+company = "Aurum"
+copyright = "MESH AURUM"
+
+[tool.flet.app]
+path = "."
+module = "main"
+
+[tool.flet.android.permission]
+"android.permission.INTERNET" = true
