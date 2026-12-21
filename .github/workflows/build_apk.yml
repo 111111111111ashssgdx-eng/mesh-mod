@@ -17,7 +17,7 @@ jobs:
   build-apk:
     name: Build Android APK
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 90
     env:
       CI: "true"
       PYTHONUTF8: "1"
@@ -81,11 +81,10 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: "3.32.8"
+          flutter-version: "3.24.5"
           channel: stable
           cache: true
 
-      # ИСПРАВЛЕННЫЙ БЛОК: Установка Android SDK через Flutter
       - name: Accept Android licenses and install SDK
         run: |
           yes | flutter doctor --android-licenses || true
@@ -97,8 +96,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          flet build apk \
-            --yes \
+          echo "y" | flet build apk \
             --verbose \
             --build-number "$((30000 + GITHUB_RUN_NUMBER))"
 
@@ -110,6 +108,7 @@ jobs:
           APK="$(find build/apk -type f -name '*.apk' -print -quit)"
           if [ -z "$APK" ]; then
             echo "APK file was not found."
+            ls -la build/ || true
             exit 1
           fi
           test -s "$APK"
