@@ -15,160 +15,134 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-
   build-apk:
-
-    name: Build MESH AURUM 3.0.0
+    name: Build Android APK
 
     runs-on: ubuntu-latest
 
-    timeout-minutes: 90
+    timeout-minutes: 75
 
     env:
       CI: "true"
       PYTHONUTF8: "1"
       FLUTTER_SUPPRESS_ANALYTICS: "true"
-      FLET_CLI_NO_RICH_OUTPUT: "1"
 
     steps:
-
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Python
+      - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
 
-      - name: Verify project structure
+      - name: Validate project structure
+        shell: bash
         run: |
+          set -euo pipefail
+
           test -f main.py
-          test -f pyproject.toml
           test -f requirements.txt
+          test -f pyproject.toml
+
           test -f aurum/__init__.py
           test -f aurum/interface.py
-          test -f aurum/config.py
           test -f aurum/database.py
           test -f aurum/security.py
-          test -f aurum/portal.py
-          test -f aurum/ai_client.py
-          test -f aurum/notifications.py
-          test -f aurum/theme.py
+          test -f aurum/repository.py
+
           test -f assets/icon.png
+          test -f assets/avatar.png
+          test -f assets/cover.jpg
           test -f docs/cover.png
 
       - name: Check Python syntax
         run: |
           python -m compileall -q main.py aurum tests
 
-      - name: Run local tests
+      - name: Run automated tests
         run: |
           python -m unittest discover -s tests -v
 
-      - name: Install image tools
+      - name: Install Python build tools
         run: |
           python -m pip install --upgrade pip
-          python -m pip install Pillow==11.2.1
+          python -m pip install "flet[all]==0.28.3"
+          python -m pip install -r requirements.txt
+          python -m pip check
 
-      - name: Prepare application images
+      - name: Verify Python imports
         run: |
-          python - <<'PY'
-          from PIL import Image, ImageOps
+          python -c "import flet; import aurum.interface"
+          python --version
+          flet --version
 
-          with Image.open("assets/icon.png") as original:
-              image = ImageOps.exif_transpose(original).convert("RGBA")
-              icon = ImageOps.fit(
-                  image,
-                  (1024, 1024),
-                  method=Image.Resampling.LANCZOS,
-              )
-
-          icon.save("assets/icon.png", optimize=True)
-          icon.resize((512, 512), Image.Resampling.LANCZOS).save(
-              "assets/avatar.png", optimize=True
-          )
-
-          with Image.open("docs/cover.png") as original:
-              cover = ImageOps.exif_transpose(original).convert("RGB")
-              cover.thumbnail((1200, 600), Image.Resampling.LANCZOS)
-              cover.save("assets/cover.jpg", quality=92, optimize=True)
-
-          print("Application images prepared.")
-          PY
-
-      - name: Setup Java
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Setup Flutter
+      - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           flutter-version: "3.32.8"
           channel: stable
           cache: true
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
-        with:
-          packages: "platform-tools"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
 
       - name: Install Android SDK packages
+        shell: bash
         run: |
-          sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
-          sdkmanager --list_installed
+          set -euo pipefail
 
-      - name: Install Flet
-        run: |
-          python -m pip install "flet[all]==0.28.3"
-          python -m pip install -r requirements.txt
-          python -m pip check
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Validate application imports
-        run: |
-          python -c "import flet; print('Flet imported')"
-          python -c "import aurum.interface; print('Aurum imported')"
-
-      - name: Display build versions
-        run: |
-          python --version
+          flutter config --no-analytics
           flutter --version
-          flet --version
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
 
       - name: Build Android APK
+        shell: bash
         run: |
-          flet build apk -v --build-number "$((30000 + GITHUB_RUN_NUMBER))"
+          set -euo pipefail
+
+          flet build apk \
+            --yes \
+            --verbose \
+            --build-number "$((30000 + GITHUB_RUN_NUMBER))"
 
       - name: Prepare APK artifact
+        shell: bash
         run: |
+          set -euo pipefail
+
           mkdir -p artifacts
 
-          APK="$(find build/apk -type f -name '*.apk' | head -n 1)"
+          APK="$(find build/apk -type f -name '*.apk' -print -quit)"
 
           if [ -z "$APK" ]; then
-            echo "APK was not found."
-            find build -type f | head -50 || true
+            echo "APK file was not found."
             exit 1
           fi
 
+          test -s "$APK"
+
           cp "$APK" artifacts/Mesh-Aurum-3.0.0.apk
-          ls -lh artifacts
+
+          sha256sum artifacts/Mesh-Aurum-3.0.0.apk \
+            > artifacts/Mesh-Aurum-3.0.0.apk.sha256
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Mesh-Aurum-3.0.0-APK
-          path: artifacts/Mesh-Aurum-3.0.0.apk
-          retention-days: 30
+          path: |
+            artifacts/Mesh-Aurum-3.0.0.apk
+            artifacts/Mesh-Aurum-3.0.0.apk.sha256
           if-no-files-found: error
+          retention-days: 30
           compression-level: 0
-
-      - name: Build summary
-        run: |
-          echo "## MESH AURUM" >> "$GITHUB_STEP_SUMMARY"
-          echo "BLACK GOLD EDITION" >> "$GITHUB_STEP_SUMMARY"
-          echo "Version: 3.0.0" >> "$GITHUB_STEP_SUMMARY"
-          echo "Android APK generated." >> "$GITHUB_STEP_SUMMARY"
