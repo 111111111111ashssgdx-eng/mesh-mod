@@ -2,7 +2,6 @@ name: MESH AURUM - Build APK
 
 on:
   workflow_dispatch:
-
   push:
     branches:
       - main
@@ -17,11 +16,8 @@ concurrency:
 jobs:
   build-apk:
     name: Build Android APK
-
     runs-on: ubuntu-latest
-
     timeout-minutes: 75
-
     env:
       CI: "true"
       PYTHONUTF8: "1"
@@ -42,17 +38,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
           test -f main.py
           test -f requirements.txt
           test -f pyproject.toml
-
           test -f aurum/__init__.py
           test -f aurum/interface.py
           test -f aurum/database.py
           test -f aurum/security.py
           test -f aurum/repository.py
-
           test -f assets/icon.png
           test -f assets/avatar.png
           test -f assets/cover.jpg
@@ -92,24 +85,18 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android SDK packages
-        shell: bash
+      # ИСПРАВЛЕННЫЙ БЛОК: Установка Android SDK через Flutter
+      - name: Accept Android licenses and install SDK
         run: |
-          set -euo pipefail
-
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
-
+          yes | flutter doctor --android-licenses || true
           flutter config --no-analytics
-          flutter --version
+          flutter precache --android
+          flutter doctor -v
 
       - name: Build Android APK
         shell: bash
         run: |
           set -euo pipefail
-
           flet build apk \
             --yes \
             --verbose \
@@ -119,20 +106,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
           mkdir -p artifacts
-
           APK="$(find build/apk -type f -name '*.apk' -print -quit)"
-
           if [ -z "$APK" ]; then
             echo "APK file was not found."
             exit 1
           fi
-
           test -s "$APK"
-
           cp "$APK" artifacts/Mesh-Aurum-3.0.0.apk
-
           sha256sum artifacts/Mesh-Aurum-3.0.0.apk \
             > artifacts/Mesh-Aurum-3.0.0.apk.sha256
 
