@@ -1,5 +1,4 @@
 import asyncio
-
 from typing import Protocol
 
 from aurum.importer import parse_export, validate_sections
@@ -22,21 +21,18 @@ class InvalidResponse(Exception):
 
 
 class SupportedDiaryClient(Protocol):
-
     async def fetch_sections(self, profile: str) -> dict:
         ...
 
 
 class UnavailableClient:
-
     async def fetch_sections(self, profile):
         raise IntegrationUnavailable(
-            "Автоматическая интеграция ещё не подключена."
+            "Подключение к МЭШ не настроено. Войдите во вкладке «Вход»."
         )
 
 
 class DiaryRepository:
-
     def __init__(self, database, client=None, profile="local"):
         self.db = database
         self.client = client or UnavailableClient()
@@ -48,39 +44,22 @@ class DiaryRepository:
 
     def import_text(self, raw):
         sections = parse_export(raw)
-
-        self.db.save_snapshot(
-            self.profile,
-            sections,
-        )
-
-        return {
-            section: len(items)
-            for section, items in sections.items()
-        }
+        self.db.save_snapshot(self.profile, sections)
+        return {section: len(items) for section, items in sections.items()}
 
     async def refresh(self):
         self._generation += 1
         generation = self._generation
-
         result = await self.client.fetch_sections(self.profile)
-
         try:
             validated = validate_sections(result)
         except (ValueError, TypeError) as error:
             raise InvalidResponse(
                 "Источник вернул неподдерживаемые данные."
             ) from error
-
         if generation != self._generation:
             return False
-
-        await asyncio.to_thread(
-            self.db.save_snapshot,
-            self.profile,
-            validated,
-        )
-
+        await asyncio.to_thread(self.db.save_snapshot, self.profile, validated)
         return True
 
     def clear(self):

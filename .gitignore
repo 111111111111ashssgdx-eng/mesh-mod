@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+build/
+dist/
+mesh_cache/
+*.sqlite3
+pin.json
+mesh_token.txt
+gemini_key.txt
+proxy.txt
+avatar_path.txt
+test_cookies.txt
+app_lock.hash
+seen_announce.txt
+.env
+*.apk
