@@ -37,9 +37,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          echo "Checking root files..."
           test -f main.py
           test -f requirements.txt
           test -f pyproject.toml
+          
+          echo "Checking aurum modules..."
           test -f aurum/__init__.py
           test -f aurum/interface.py
           test -f aurum/database.py
@@ -48,10 +51,16 @@ jobs:
           test -f aurum/mesh_api.py
           test -f aurum/session.py
           test -f aurum/weblogin.py
+          
+          echo "Checking assets (English names)..."
           test -f assets/icon.png
           test -f assets/avatar.png
           test -f assets/cover.png
+          
+          echo "Checking docs (English folder name)..."
           test -f docs/cover.png
+          
+          echo "Structure validation passed."
 
       - name: Check Python syntax
         run: |
