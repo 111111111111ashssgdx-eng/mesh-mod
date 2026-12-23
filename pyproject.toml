@@ -7,7 +7,6 @@ dependencies = [
     "flet==0.28.3",
     "httpx>=0.27,<1.0",
 ]
-
 [tool.flet]
 org = "ru.mesh.aurum"
 product = "MESH AURUM"
