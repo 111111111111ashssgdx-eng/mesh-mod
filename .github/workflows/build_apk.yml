@@ -91,11 +91,14 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: ""
 
       - name: Install Android SDK packages
         shell: bash
         run: |
           set -euo pipefail
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
           sdkmanager "platforms;android-35" "build-tools;35.0.0" "cmdline-tools;latest"
           flutter config --no-analytics
           flutter --version
