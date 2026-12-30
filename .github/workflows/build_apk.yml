@@ -108,7 +108,6 @@ jobs:
         run: |
           set -euo pipefail
           flet build apk \
-            --yes \
             --verbose \
             --build-number "$((30000 + GITHUB_RUN_NUMBER))"
 
